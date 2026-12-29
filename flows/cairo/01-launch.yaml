@@ -1,0 +1,33 @@
+# Cairo: the app opens, the three main tabs are there, and each one switches.
+# Written from the app's own strings (tab_send / tab_receive / tab_files,
+# subtitle_send) and its manifest (Banzema.Cairo, cairo.mother.worlds.phone.MainActivity).
+# The first real run is the proof: a wrong selector fails, it does not pass.
+appId: Banzema.Cairo
+name: launch-and-tabs
+---
+- launchApp:
+    clearState: true
+# First launch asks for the nearby-devices permissions; grant them so the
+# screens behind the dialog are reachable. Optional: a build that already has
+# them granted, or a device that auto-grants, will not show the dialog.
+- tapOn:
+    text: "Allow"
+    optional: true
+- tapOn:
+    text: "While using the app"
+    optional: true
+- assertVisible: "Send"
+- assertVisible: "Receive"
+- takeScreenshot: 01-send
+- tapOn: "Receive"
+- extendedWaitUntil:
+    visible: "Receive from a nearby device"
+    timeout: 15000
+- takeScreenshot: 02-receive
+- tapOn: "Files"
+- takeScreenshot: 03-files
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Send to a nearby device"
+    timeout: 15000
+- takeScreenshot: 04-send-again

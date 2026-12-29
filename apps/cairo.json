@@ -1,0 +1,16 @@
+{
+  "app": "cairo",
+  "display_name": "Cairo",
+  "repo": "Khaledhassan12/Cairo",
+  "package": "Banzema.Cairo",
+  "activity": "cairo.mother.worlds.phone.MainActivity",
+  "flows": "flows/cairo",
+  "launch_wait_seconds": 30,
+  "ci": {
+    "gradle_task": ":phone:assembleDebug",
+    "apk_glob": "phone/build/outputs/apk/debug/*.apk",
+    "artifact": "cairo-debug",
+    "api_level": 34,
+    "notes": "minSdk 29, targetSdk 36, compileSdk 37. Debug signing needs no secrets; the release build in build.yml does."
+  }
+}

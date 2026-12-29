@@ -1,0 +1,17 @@
+{
+  "app": "tune13",
+  "display_name": "TUNE-13",
+  "repo": "Khaledhassan12/TUNE-13",
+  "package": "khaled.hassan.tune13.dev",
+  "activity": "khaled.hassan.tune13.LauncherDefault",
+  "apk": "/tmp/tune.apk",
+  "flows": "flows/tune13",
+  "launch_wait_seconds": 30,
+  "ci": {
+    "gradle_task": ":app:assembleDevDebug",
+    "apk_glob": "app/build/outputs/apk/dev/debug/*.apk",
+    "artifact": "tune13-dev-debug",
+    "api_level": 30,
+    "notes": "devDebug is the debuggable variant; the release build is signed prod and refuses adb-driven input on some devices."
+  }
+}

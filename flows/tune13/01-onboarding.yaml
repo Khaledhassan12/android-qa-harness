@@ -1,0 +1,38 @@
+# TUNE-13 onboarding: the first-run form, the sign-in screen and the update dialog.
+# Self-contained: clears state, so it passes or fails on its own, in any order.
+appId: khaled.hassan.tune13.dev
+name: onboarding
+---
+- launchApp:
+    clearState: true
+- assertVisible: "What should we call you?"
+- takeScreenshot: 01-name-prompt
+# The name field carries no resource-id and no hint in the accessibility tree,
+# so it is addressed by position: 929 of 1280 px, the same on every density.
+- tapOn:
+    point: "50%,73%"
+- inputText: "QA Bot"
+- takeScreenshot: 02-name-typed
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Connect your YouTube account"
+    timeout: 25000
+- takeScreenshot: 03-connect-account
+- tapOn: "Skip sign in"
+# The update prompt is a separate window: it covers the home screen while it is
+# up, so it is dismissed before anything on home can be asserted. It only
+# appears when a newer release exists than the APK under test, hence optional.
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 40000
+- assertNotVisible: "What should we call you?"
+- assertVisible: "Explore"
+- takeScreenshot: 04-home

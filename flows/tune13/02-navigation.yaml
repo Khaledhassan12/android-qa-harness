@@ -1,0 +1,54 @@
+# TUNE-13 bottom navigation: every tab, with a real assertion on each screen.
+# Self-contained: walks onboarding first, so it does not depend on 01 having run.
+appId: khaled.hassan.tune13.dev
+name: navigation
+---
+- launchApp:
+    clearState: true
+- assertVisible: "What should we call you?"
+- tapOn:
+    point: "50%,73%"
+- inputText: "QA Bot"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Connect your YouTube account"
+    timeout: 25000
+- tapOn: "Skip sign in"
+# The update prompt is a separate window that covers home while it is up.
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 40000
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- tapOn: "Explore"
+- extendedWaitUntil:
+    visible: "Chill"
+    timeout: 15000
+- takeScreenshot: 01-explore
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- tapOn: "Library"
+- extendedWaitUntil:
+    visible: "Playlists"
+    timeout: 15000
+- takeScreenshot: 02-library
+- tapOn: "Search"
+- extendedWaitUntil:
+    visible: "Search millions of songs on YouTube Music."
+    timeout: 15000
+- takeScreenshot: 03-search
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 15000
+- takeScreenshot: 04-home-again

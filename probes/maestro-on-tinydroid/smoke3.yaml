@@ -1,0 +1,6 @@
+appId: khaled.hassan.tune13.dev
+name: smoke-no-stop
+---
+- launchApp:
+    stopApp: false
+- assertVisible: "Millions of songs, stream on TUNE 13"

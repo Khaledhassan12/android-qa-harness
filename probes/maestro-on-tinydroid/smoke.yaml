@@ -1,0 +1,7 @@
+appId: khaled.hassan.tune13.dev
+name: smoke-launch
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Millions of songs, stream on TUNE 13"
+- takeScreenshot: 01-onboarding

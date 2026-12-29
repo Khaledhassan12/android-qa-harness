@@ -1,0 +1,160 @@
+# The standing UI test job for every Android repo. Called from a repo's own
+# workflow after its build job has uploaded the debug APK as an artifact.
+#
+# Nothing here touches the app's code: it installs the APK the build produced,
+# drives it with Maestro, and reports. Flows live in this repo under flows/<app>/.
+#
+# Report-only by default. It goes red and posts the report, and does not block a
+# merge until the same job has been green for a week (see docs/rollout.md).
+name: android-ui-tests
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App key, the name of apps/<app>.json and flows/<app>/
+        required: true
+        type: string
+      apk-artifact:
+        description: Name of the uploaded artifact holding the debug APK
+        required: true
+        type: string
+      api-level:
+        description: Emulator API level
+        required: false
+        type: number
+        default: 30
+      report-only:
+        description: true = report the result without failing the workflow
+        required: false
+        type: boolean
+        default: true
+      timeout-minutes:
+        required: false
+        type: number
+        default: 45
+    outputs:
+      verdict:
+        description: passed | failed | infrastructure_error
+        value: ${{ jobs.ui.outputs.verdict }}
+      report-artifact:
+        description: Artifact name holding report.md, screenshots and logcat
+        value: qa-report-${{ inputs.app }}
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    name: Maestro on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    outputs:
+      verdict: ${{ steps.run.outputs.verdict }}
+    steps:
+      - name: Harness
+        uses: actions/checkout@v4
+        with:
+          repository: Khaledhassan12/android-qa-harness
+          ref: main
+          path: .qa
+
+      - name: APK from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.apk-artifact }}
+          path: apk
+
+      - name: List what we are about to install
+        run: ls -l apk && find apk -name '*.apk' -exec sha256sum {} \;
+
+      # Maestro 2.x needs a JDK newer than the one Gradle uses, so this job
+      # carries its own: the build job keeps 17, this one takes 21.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache Maestro
+        id: maestro-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/maestro
+          key: maestro-cli-2.14.0
+
+      - name: Install Maestro
+        if: steps.maestro-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/maestro.zip \
+            https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
+          unzip -q /tmp/maestro.zip -d "$HOME"
+          "$HOME/maestro/bin/maestro" --version
+
+      - name: Put Maestro on PATH
+        run: echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+
+      # GitHub's Linux runners can run the emulator hardware-accelerated, but
+      # only once the runner user may open /dev/kvm. Without this the emulator
+      # falls back to software emulation, silently, and every step times out.
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Boot the emulator, install, test, collect
+        id: run
+        # The script runs once the device is up; everything the harness needs
+        # to be honest is inside it, so a green step means the flows ran.
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api-level }}
+          arch: x86_64
+          target: default
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+            -camera-back none -camera-front none -no-snapshot
+          script: |
+            set -o pipefail
+            python3 .qa/scripts/qa_run.py \
+              --config ".qa/apps/${{ inputs.app }}.json" \
+              --driver maestro \
+              --apk "$(find apk -name '*.apk' | head -1)" \
+              --out "qa-run/${{ github.run_id }}" | tee qa-run.log
+            rc=${PIPESTATUS[0]}
+            echo "verdict=$(python3 -c "import json;print(json.load(open('qa-run/${{ github.run_id }}/run.json'))['verdict'])")" >> "$GITHUB_OUTPUT"
+            exit $rc
+
+      - name: Verify the run from its own artifacts
+        if: always()
+        continue-on-error: ${{ inputs.report-only }}
+        run: python3 .qa/scripts/verify_run.py "qa-run/${{ github.run_id }}"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-report-${{ inputs.app }}
+          path: qa-run/${{ github.run_id }}
+          retention-days: 30
+
+      - name: Comment the report on the pull request
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const p = 'qa-run/${{ github.run_id }}/report.md';
+            const body = fs.existsSync(p)
+              ? fs.readFileSync(p, 'utf8').slice(0, 60000)
+              : 'UI test run produced no report - see the job log.';
+            await github.rest.issues.createComment({
+              ...context.repo, issue_number: context.issue.number,
+              body: '<!-- android-ui-tests -->\n' + body,
+            });
