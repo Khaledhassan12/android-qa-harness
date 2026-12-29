@@ -113,6 +113,7 @@ jobs:
           path: |
             **/build/outputs/roborazzi/**
             **/build/reports/tests/**
+            **/src/test/snapshots/**
           if-no-files-found: warn
       - name: Put the list in the pull request
         if: always() && github.event_name == 'pull_request'
