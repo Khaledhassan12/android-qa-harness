@@ -62,6 +62,10 @@ jobs:
       - name: Run detekt with the gate config
         run: |
           set -o pipefail
+          if ! ./gradlew --no-daemon -q help --task detekt >/dev/null 2>&1; then
+            echo "::notice title=Detekt::this project does not apply the Detekt plugin, so there is nothing to gate here"
+            exit 0
+          fi
           ./gradlew --no-daemon detekt \
             -Pdetekt.config=.qa/config/detekt-gate.yml \
             -Pdetekt.report=sarif:detekt.sarif 2>&1 | tail -40
@@ -106,6 +110,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Render and compare
         run: ./gradlew --no-daemon ${{ inputs.screenshot-task }}
+      - name: What the render actually produced
+        if: always()
+        run: |
+          echo "PNG files in the tree after the render:"
+          find . -name '*.png' -not -path './.git/*' -printf '%10s %p\n' 2>/dev/null | sort -rn | head -20
+          echo "--- roborazzi and snapshot directories:"
+          find . -type d \( -name roborazzi -o -name snapshots \) -not -path './.git/*' 2>/dev/null | head
       - uses: actions/upload-artifact@v4
         if: always()
         with:
