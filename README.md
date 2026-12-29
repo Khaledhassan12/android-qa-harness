@@ -42,6 +42,13 @@ flows/<app>/*.yaml       Maestro flows - the single source of truth for UI tests
 scripts/qa_run.py        install, drive, collect, report   (--driver maestro|adb)
 scripts/verify_run.py    the second pair of eyes on a finished run
 templates/caller.yml     what a repo adds: one workflow file, nothing else
+callers/<repo>.yml       the same file, filled in for a repo - copy, do not edit
+docs/flows.md            every flow and where each selector came from
+docs/emulator-realism.md what the emulator stands in for, and what it cannot
+docs/toolchain.md        the rest of the toolchain: what is on, what it catches, what it costs
+config/detekt-gate.yml   the detekt rules that gate, and the ones that do not
+scripts/screenshot/      Roborazzi setup, and the dialog test that would have caught today's bug
+profiles/*.json          device settings a run applies first (dark, RTL, landscape)
 .github/workflows/       the reusable job every repo calls
 docs/rollout.md          per-repo plan, order and what is proven where
 docs/tinydroid.md        what TinyDroid turned out to be, with the evidence

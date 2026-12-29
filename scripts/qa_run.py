@@ -365,6 +365,9 @@ def main():
     ap.add_argument("--apk", default=None)
     ap.add_argument("--flow", action="append", default=None, help="limit to these flow files")
     ap.add_argument("--maestro-bin", default=None)
+    ap.add_argument("--profile", default=None,
+                    help="profiles/<name>.json: device settings applied before the run "
+                         "(dark mode, locale, rotation, animations)")
     args = ap.parse_args()
 
     if yaml is None:
@@ -392,6 +395,31 @@ def main():
         _, model, _ = adb.shell("getprop", "ro.product.model")
         run["device"] = {"serial": args.device or "<default>", "sdk": sdk.strip(),
                          "release": rel.strip(), "model": model.strip()}
+
+    # -- device profile: the settings a real phone has, applied before anything runs
+    run["profile"] = None
+    if args.profile and not run["infra_error"]:
+        path = args.profile
+        if not os.path.exists(path):
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "profiles", args.profile + ".json")
+        path = os.path.normpath(path)
+        if not os.path.exists(path):
+            run["infra_error"] = "profile not found: %s" % args.profile
+        else:
+            prof = json.load(open(path))
+            applied, failed = [], []
+            for cmd in prof.get("commands", []):
+                rc, out, err = adb.shell(*cmd)
+                rec = {"cmd": " ".join(cmd), "rc": rc, "out": (out + err).strip()[:200]}
+                applied.append(rec)
+                if rc != 0:
+                    failed.append(rec)
+            run["profile"] = {"label": prof.get("label"), "file": os.path.basename(path),
+                              "applied": applied, "failed": failed}
+            log("profile: %s (%d commands, %d failed)" % (prof.get("label"), len(applied), len(failed)))
+            if failed:
+                run["infra_error"] = "profile %s could not be applied: %s" % (
+                    args.profile, failed[0]["cmd"])
 
     # -- apk
     apk = args.apk or config.get("apk")
@@ -469,7 +497,10 @@ def write_report(run, outdir):
                                                    run["device"].get("release", "?"), run["device"].get("sdk", "?")),
              "- apk: %s (%s bytes, sha256 %s)" % (os.path.basename(run["apk"].get("path", "-")),
                                                  run["apk"].get("bytes", "?"), run["apk"].get("sha256", "?")[:16]),
-             "- started: %s   finished: %s" % (run["started_at"], run["finished_at"]), ""]
+             "- started: %s   finished: %s" % (run["started_at"], run["finished_at"])]
+    if run.get("profile"):
+        lines.append("- device profile: %s (%s)" % (run["profile"]["label"], run["profile"]["file"]))
+    lines.append("")
     if run["infra_error"]:
         lines += ["## Infrastructure error", "", "```", run["infra_error"][:1000], "```", ""]
     lines += ["## Flows", "", "| flow | status | steps passed |", "|---|---|---|"]

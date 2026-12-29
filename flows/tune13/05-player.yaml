@@ -1,0 +1,46 @@
+# TUNE-13 player - DRAFT, NOT PROVEN, and it needs a seeded track.
+#
+# A player flow cannot run on a fresh install: with no sign-in and no local
+# audio there is nothing to play, so the mini player never appears. The way to
+# make it real is to push a short audio file onto the device before the run
+# (app config "seed_files"), let the media scanner index it, then open
+# Library -> Local music -> the first row. Two things in here are therefore
+# still unconfirmed: that the scanner indexes a pushed file on API 30, and the
+# position of the first row. Selectors taken from strings.xml:
+#   Local music   R.string.local_music      Now playing  R.string.now_playing
+#   Queue         R.string.queue            Shuffle      R.string.shuffle
+# Do not count this flow as a pass until a run has executed it end to end.
+appId: khaled.hassan.tune13.dev
+name: player
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    point: "50%,73%"
+- inputText: "QA Bot"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Connect your YouTube account"
+    timeout: 25000
+- tapOn: "Skip sign in"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 40000
+- tapOn: "Library"
+- extendedWaitUntil:
+    visible: "Local music"
+    timeout: 15000
+- tapOn: "Local music"
+- waitForAnimationToEnd
+# The first seeded track: position, because its title is whatever file was
+# pushed. Replace with the track title once the seed file is fixed.
+- tapOn:
+    point: "50%,30%"
+- extendedWaitUntil:
+    visible: "Now playing"
+    timeout: 20000
+- takeScreenshot: 01-player

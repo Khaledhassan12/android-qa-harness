@@ -1,0 +1,58 @@
+# TUNE-13: the things that break on a real phone - back navigation, rotation,
+# and coming back from the background. NOT YET RUN: the selectors are observed
+# on a running build (docs/flows.md), the sequence is new, so its first
+# execution is what proves it.
+#
+# Run it twice: once with --profile phone-default, once with --profile landscape.
+# The landscape run is where layout and back-stack bugs show up.
+appId: khaled.hassan.tune13.dev
+name: resilience
+---
+- launchApp:
+    clearState: true
+- assertVisible: "What should we call you?"
+- tapOn:
+    point: "50%,73%"
+- inputText: "QA Bot"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Connect your YouTube account"
+    timeout: 25000
+- tapOn: "Skip sign in"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 40000
+# back from home must not close the app on the first press
+- back
+- assertVisible: "Top Picks for You"
+- takeScreenshot: 01-after-back
+# a tab, back, the tab again: the stack must not pile up
+- tapOn: "Explore"
+- extendedWaitUntil:
+    visible: "Chill"
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 15000
+- tapOn: "Explore"
+- extendedWaitUntil:
+    visible: "Chill"
+    timeout: 15000
+- takeScreenshot: 02-explore-again
+# leave and come back: state must survive the background
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 15000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 30000
+- assertNotVisible: "What should we call you?"
+- takeScreenshot: 03-back-from-background

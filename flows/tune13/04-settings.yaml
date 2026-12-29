@@ -1,0 +1,37 @@
+# TUNE-13 Settings: opens the settings sheet and asserts two sections.
+#
+# ONE GUESS IN THIS FLOW, marked where it is: the entry point. On a running
+# 1.18.15 build the home top bar showed an account chip ("Switch account") and
+# the Library has no visible gear in the observed screens, so the chip is the
+# likeliest door to the sheet - but that was not confirmed, and the sheet's
+# strings (SettingsSheet.kt: R.string.appearance, R.string.about,
+# R.string.app_language, R.string.account_integrations) are what it must show.
+# Until a run confirms the entry, treat this flow as unproven: it fails at step
+# 8 rather than passing on a wrong screen, and that is deliberate.
+appId: khaled.hassan.tune13.dev
+name: settings
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    point: "50%,73%"
+- inputText: "QA Bot"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Connect your YouTube account"
+    timeout: 25000
+- tapOn: "Skip sign in"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 40000
+# GUESS - unverified entry point (see the header of this file).
+- tapOn: "Switch account"
+- extendedWaitUntil:
+    visible: "Appearance"
+    timeout: 15000
+- assertVisible: "About"
+- takeScreenshot: 01-settings

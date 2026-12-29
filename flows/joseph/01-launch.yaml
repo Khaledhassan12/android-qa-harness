@@ -1,0 +1,33 @@
+# Joseph: opens, the Recordings | Calls segment switches, the gear opens Settings.
+# Every selector below was read from the repo, not guessed:
+#   Recordings      R.string.headerparts_recordings        (HeaderParts.kt)
+#   Calls           R.string.headerparts_calls             (HeaderParts.kt)
+#   Settings        contentDescription of the gear, R.string.main_settings (HeaderParts.kt:163)
+#   Language        R.string.settingslist_language, a row of SettingsList.kt
+#   No calls...     R.string.calls_no_calls_in_the_call_log (CallsScreen.kt)
+# Precondition for the Calls assertion: call-log permission granted and the call
+# log empty, which is what a fresh CI emulator with `adb install -g` is. On a
+# phone with calls in its log the app shows the calls instead, and this flow
+# fails there rather than pretending - run it on a device that matches.
+appId: com.khaledhassan.joseph
+name: launch-calls-settings
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Recordings"
+- assertVisible: "Calls"
+- takeScreenshot: 01-home-recordings
+- tapOn: "Calls"
+- extendedWaitUntil:
+    visible: "No calls in the call log yet."
+    timeout: 20000
+- takeScreenshot: 02-calls-empty
+- tapOn: "Recordings"
+- extendedWaitUntil:
+    visible: "Recordings"
+    timeout: 10000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Language"
+    timeout: 20000
+- takeScreenshot: 03-settings

@@ -29,6 +29,21 @@ on:
         required: false
         type: boolean
         default: true
+      target:
+        description: emulator (the only implemented tier; no real devices are available before Feb 2027 - docs/real-device-tier.md)
+        required: false
+        type: string
+        default: emulator
+      profile:
+        description: device profile applied first - phone-default, dark-ar-rtl or landscape (profiles/*.json)
+        required: false
+        type: string
+        default: phone-default
+      apk-variant:
+        description: release (the artefact users install, where the repo publishes one) or debug
+        required: false
+        type: string
+        default: debug
       timeout-minutes:
         required: false
         type: number
@@ -52,6 +67,14 @@ jobs:
     outputs:
       verdict: ${{ steps.run.outputs.verdict }}
     steps:
+      - name: Which device tier
+        run: |
+          case "${{ inputs.target }}" in
+            emulator) echo "tier: emulator on this runner" ;;
+            browserstack) echo "::error::no real-device tier exists for us yet: BrowserStack requires a project older than 90 days (TUNE-13 is eligible 2027-02-14), and no adapter is written before there is an account to run it against"; exit 1 ;;
+            *) echo "::error::unknown target '${{ inputs.target }}'"; exit 1 ;;
+          esac
+
       - name: Harness
         uses: actions/checkout@v4
         with:
@@ -91,6 +114,9 @@ jobs:
           unzip -q /tmp/maestro.zip -d "$HOME"
           "$HOME/maestro/bin/maestro" --version
 
+      - name: Python needs PyYAML for the flow files
+        run: python3 -m pip install --quiet --user pyyaml
+
       - name: Put Maestro on PATH
         run: echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
 
@@ -107,6 +133,9 @@ jobs:
 
       - name: Boot the emulator, install, test, collect
         id: run
+        # report-only means the run may fail without failing the workflow: a red
+        # job that blocks a merge is the gate, and that is a later decision.
+        continue-on-error: ${{ inputs.report-only }}
         # The script runs once the device is up; everything the harness needs
         # to be honest is inside it, so a green step means the flows ran.
         uses: reactivecircus/android-emulator-runner@v2
@@ -124,6 +153,7 @@ jobs:
             python3 .qa/scripts/qa_run.py \
               --config ".qa/apps/${{ inputs.app }}.json" \
               --driver maestro \
+              --profile "${{ inputs.profile }}" \
               --apk "$(find apk -name '*.apk' | head -1)" \
               --out "qa-run/${{ github.run_id }}" | tee qa-run.log
             rc=${PIPESTATUS[0]}
@@ -134,6 +164,25 @@ jobs:
         if: always()
         continue-on-error: ${{ inputs.report-only }}
         run: python3 .qa/scripts/verify_run.py "qa-run/${{ github.run_id }}"
+
+      - name: Say the verdict out loud
+        if: always()
+        run: |
+          f="qa-run/${{ github.run_id }}/run.json"
+          if [ -f "$f" ]; then
+            v=$(python3 -c "import json;print(json.load(open('$f'))['verdict'])")
+            echo "::notice title=UI tests (${{ inputs.app }})::verdict: $v"
+            python3 - "$f" <<'PYEOF'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          for f in r.get('flows',[]):
+              print(f"  {f['flow']}: {f['status']}")
+          if r.get('infra_error'):
+              print("  infrastructure:", r['infra_error'][:200])
+          PYEOF
+          else
+            echo "::warning title=UI tests (${{ inputs.app }})::no run.json - the harness did not get as far as a record"
+          fi
 
       - name: Upload the report
         if: always()

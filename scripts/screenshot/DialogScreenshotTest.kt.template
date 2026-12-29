@@ -1,0 +1,46 @@
+// Copy to app/src/test/kotlin/<your/package>/DialogScreenshotTest.kt, fix the
+// package and the composable name, then:
+//   ./gradlew :app:recordRoborazziDebug     (on Linux, once)
+//   ./gradlew :app:verifyRoborazziDebug     (in CI, every build)
+package YOUR.PACKAGE
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * A dialog is the screen that ships unseen most often: it is not in the main
+ * flow, it needs a device to photograph, and it is exactly what a UI change
+ * breaks. This renders it on the JVM and compares it to a golden.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class DialogScreenshotTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun deleteConfirmation() {
+        compose.setContent {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Delete this recording?") },
+                text = { Text("It goes to Recently deleted, where it can be restored for 30 days.") },
+                confirmButton = { TextButton(onClick = {}) { Text("Delete") } },
+                dismissButton = { TextButton(onClick = {}) { Text("Cancel") } },
+            )
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/dialog_delete.png")
+    }
+}

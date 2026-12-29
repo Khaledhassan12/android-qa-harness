@@ -1,0 +1,8 @@
+{
+  "label": "dark mode, Arabic (RTL) - the way the app is used in Egypt",
+  "commands": [
+    ["cmd", "uimode", "night", "yes"],
+    ["settings", "put", "system", "system_locales", "ar-EG"],
+    ["settings", "put", "system", "user_rotation", "0"]
+  ]
+}

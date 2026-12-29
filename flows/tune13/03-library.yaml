@@ -1,0 +1,46 @@
+# TUNE-13 Library: the four shelves, opened from the bottom bar.
+# Selectors: the four tab labels and the Library rows were observed on a running
+# devDebug build (1.18.15) and each one also exists in strings.xml:
+#   Downloads   R.string.downloads      Local music  R.string.local_music
+#   Audiobooks  (observed on screen)    Playlists    R.string.playlists
+#   New playlist R.string.new_playlist
+# Self-contained: walks onboarding first, so it does not depend on another flow.
+appId: khaled.hassan.tune13.dev
+name: library
+---
+- launchApp:
+    clearState: true
+- assertVisible: "What should we call you?"
+- tapOn:
+    point: "50%,73%"
+- inputText: "QA Bot"
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Connect your YouTube account"
+    timeout: 25000
+- tapOn: "Skip sign in"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Remind Me Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Top Picks for You"
+    timeout: 40000
+- tapOn: "Library"
+- extendedWaitUntil:
+    visible: "Downloads"
+    timeout: 15000
+- assertVisible: "Local music"
+- assertVisible: "Playlists"
+- assertVisible: "New playlist"
+- takeScreenshot: 01-library
+- tapOn: "Local music"
+- waitForAnimationToEnd
+- takeScreenshot: 02-local-music
+# The page is asserted by its screenshot: the only text known for it is the
+# shelf label itself, and asserting a label the previous screen also showed
+# would pass whether or not the tap did anything.

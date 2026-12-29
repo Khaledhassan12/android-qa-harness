@@ -1,0 +1,70 @@
+# The gate, not the lint. Measured on Cairo (2026-12-29): detekt's default rules
+# found 2,237 issues in core/ + phone/, of which 1,753 were style and 162 naming
+# - 86% noise, the "347-error backlog" problem in one number. This config keeps
+# what was worth a human's time and drops the rest.
+#
+# Stays: exception handling, potential bugs, coroutine mistakes, a few
+# complexity ceilings. Goes: style, naming, formatting - those belong to the IDE
+# and to a formatter on save, not to a build gate.
+# Day one on an existing repo: generate a baseline once, commit it, and the gate
+# then fails only on findings a change introduced:
+#   ./gradlew detekt -Pdetekt.baseline=detekt-baseline.xml
+# Measured on Cairo: defaults 2,237 findings -> this config 73 (22 of them the
+# exception findings worth reading, the rest complexity ceilings).
+build:
+  maxIssues: 0
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+processors:
+  active: true
+
+complexity:
+  active: true
+  LongMethod:
+    active: true
+    threshold: 200          # default 60 fires 101 times on Cairo; 200 keeps only the genuinely long ones
+  LongParameterList:
+    active: true
+    functionThreshold: 10
+    constructorThreshold: 10
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 45           # default 15 fires 75 times; 45 keeps the worst
+  NestedBlockDepth:
+    active: true
+    threshold: 8
+  TooManyFunctions:
+    active: false           # a Compose screen with many small functions is not a defect
+  ComplexCondition:
+    active: true
+    threshold: 5
+
+exceptions:
+  active: true
+  TooGenericExceptionCaught:
+    active: true            # 17 of the 22 findings, all in network and file paths
+  SwallowedException:
+    active: true
+  ThrowingExceptionsWithoutMessageOrCause:
+    active: true
+  InstanceOfCheckForException:
+    active: true
+
+potential-bugs:
+  active: true              # needs a classpath: run it through the Gradle plugin, not the bare CLI
+
+coroutines:
+  active: true
+
+style:
+  active: false             # 1,753 findings; none of them change what ships
+naming:
+  active: false
+comments:
+  active: false
+# formatting rules live in the ktlint plugin, not in detekt-cli core: naming them
+# here makes detekt refuse to start (config.validation), which is how this file
+# was fixed on the first run.

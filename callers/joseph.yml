@@ -1,0 +1,45 @@
+# Drop this in as .github/workflows/ui-tests.yml in any Android repo.
+# Two things to change: the artifact name your build job uploads, and the app key.
+# No app code is touched; nothing is added to the Gradle build.
+name: ui-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+      # Replace with the variant this app actually ships from a debug build.
+      - run: ./gradlew --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug            # <- keep this name and pass it below
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+
+  ui-tests:
+    needs: build-debug
+    uses: Khaledhassan12/android-qa-harness/.github/workflows/android-ui-tests.yml@main
+    with:
+      app: joseph
+      apk-artifact: joseph-debug
+      api-level: 34
+      report-only: true              # flip to false once it has been green for a week

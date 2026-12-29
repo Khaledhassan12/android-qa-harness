@@ -11,6 +11,13 @@
     "apk_glob": "phone/build/outputs/apk/debug/*.apk",
     "artifact": "cairo-debug",
     "api_level": 34,
-    "notes": "minSdk 29, targetSdk 36, compileSdk 37. Debug signing needs no secrets; the release build in build.yml does."
+    "notes": "minSdk 29, targetSdk 36, compileSdk 37. Debug signing needs no secrets; the release build in build.yml does.",
+    "api_levels": [
+      35,
+      36
+    ],
+    "api_levels_note": "the phones he uses: a Redmi on Android 15 or 16 (API 35/36) and an older phone. The matrix runs these first; API 30 stays for the oldest supported build.",
+    "release_apk": true,
+    "release_note": "where the release-signed APK exists, test that artefact too: debug and release differ in signing and R8, and the release build is what users install."
   }
 }
