@@ -9,7 +9,7 @@
   "ci": {
     "gradle_task": ":app:assembleDebug",
     "apk_glob": "app/build/outputs/apk/debug/*.apk",
-    "artifact": "joseph-debug",
+    "artifact": "joseph-debug-apk",
     "api_level": 34,
     "notes": "minSdk 31, targetSdk 36, compileSdk 37. It already has emulator.yml with its own AVD checks - this harness adds Maestro flows beside it, it does not replace them.",
     "api_levels": [
