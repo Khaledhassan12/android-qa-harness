@@ -4,8 +4,11 @@
 # Nothing here touches the app's code: it installs the APK the build produced,
 # drives it with Maestro, and reports. Flows live in this repo under flows/<app>/.
 #
-# Report-only by default. It goes red and posts the report, and does not block a
-# merge until the same job has been green for a week (see docs/rollout.md).
+# Report-only by default: a failing flow is reported and does not block a merge
+# (see docs/rollout.md). It never forgives a run that did not happen. No record,
+# an infrastructure error, or a record that contradicts its own evidence fails
+# the job whatever report-only says - that is the gate step near the end, and it
+# is the reason this job can be trusted while it is still report-only.
 name: android-ui-tests
 
 on:
@@ -133,11 +136,17 @@ jobs:
 
       - name: Boot the emulator, install, test, collect
         id: run
-        # report-only means the run may fail without failing the workflow: a red
-        # job that blocks a merge is the gate, and that is a later decision.
-        continue-on-error: ${{ inputs.report-only }}
-        # The script runs once the device is up; everything the harness needs
-        # to be honest is inside it, so a green step means the flows ran.
+        # android-emulator-runner runs EVERY LINE of `script` as its own
+        # `sh -c`, so a multi-line command with backslash continuations is
+        # silently cut short: on Cairo run 52509849775 the harness received no
+        # arguments, exited 2, wrote no record, and the job stayed green because
+        # it is report-only. So the whole body lives in one file in the harness
+        # repo and this line only calls it, on one line.
+        #
+        # continue-on-error is unconditional here and only here: a failing flow
+        # must still upload its report, and the gate step below decides what the
+        # failure means. It is not a way to pass.
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api-level }}
@@ -148,40 +157,40 @@ jobs:
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
             -camera-back none -camera-front none -no-snapshot
-          script: |
-            set -o pipefail
-            python3 .qa/scripts/qa_run.py \
-              --config ".qa/apps/${{ inputs.app }}.json" \
-              --driver maestro \
-              --profile "${{ inputs.profile }}" \
-              --apk "$(find apk -name '*.apk' | head -1)" \
-              --out "qa-run/${{ github.run_id }}" | tee qa-run.log
-            rc=${PIPESTATUS[0]}
-            echo "verdict=$(python3 -c "import json;print(json.load(open('qa-run/${{ github.run_id }}/run.json'))['verdict'])")" >> "$GITHUB_OUTPUT"
-            exit $rc
+          script: bash .qa/scripts/ci_step.sh "${{ inputs.app }}" "qa-run/${{ github.run_id }}" "${{ inputs.profile }}"
 
-      - name: Verify the run from its own artifacts
+      - name: The run must have happened, and its record must hold up
         if: always()
-        continue-on-error: ${{ inputs.report-only }}
-        run: python3 .qa/scripts/verify_run.py "qa-run/${{ github.run_id }}"
-
-      - name: Say the verdict out loud
-        if: always()
+        # Deliberately not report-only. report-only may forgive a flow that
+        # failed; it can never forgive a run that produced no record, reported an
+        # infrastructure error, or whose record contradicts its own evidence.
+        # verify_run.py is the judge of that, and this step is the only place
+        # that decides whether the job is green.
         run: |
-          f="qa-run/${{ github.run_id }}/run.json"
-          if [ -f "$f" ]; then
-            v=$(python3 -c "import json;print(json.load(open('$f'))['verdict'])")
+          set -uo pipefail
+          d="qa-run/${{ github.run_id }}"
+          vrc=0
+          python3 .qa/scripts/verify_run.py "$d" || vrc=$?
+          v="missing"
+          if [ -f "$d/run.json" ]; then
+            v=$(jq -r '.verdict // ""' "$d/run.json")
             echo "::notice title=UI tests (${{ inputs.app }})::verdict: $v"
-            python3 - "$f" <<'PYEOF'
-          import json,sys
-          r=json.load(open(sys.argv[1]))
-          for f in r.get('flows',[]):
-              print(f"  {f['flow']}: {f['status']}")
-          if r.get('infra_error'):
-              print("  infrastructure:", r['infra_error'][:200])
-          PYEOF
+            jq -r '.flows[]? | "  flow \(.flow): \(.status)"' "$d/run.json" || true
+            jq -r 'if .infra_error then "  infrastructure: \(.infra_error[0:300])" else empty end' "$d/run.json" || true
           else
-            echo "::warning title=UI tests (${{ inputs.app }})::no run.json - the harness did not get as far as a record"
+            echo "::error title=UI tests (${{ inputs.app }})::no run.json - the harness produced no record at all"
+          fi
+          if [ "$vrc" -ne 0 ]; then
+            echo "::error title=UI tests (${{ inputs.app }})::the record does not hold up - see the verify output above"
+            exit 1
+          fi
+          if [ "$v" != "passed" ]; then
+            if [ "${{ inputs.report-only }}" = "true" ]; then
+              echo "::warning title=UI tests (${{ inputs.app }})::verdict $v - reported, not blocking (report-only)"
+            else
+              echo "::error title=UI tests (${{ inputs.app }})::verdict $v"
+              exit 1
+            fi
           fi
 
       - name: Upload the report
@@ -190,6 +199,10 @@ jobs:
         with:
           name: qa-report-${{ inputs.app }}
           path: qa-run/${{ github.run_id }}
+          # A report that does not exist is a finding, not a warning to scroll
+          # past. With the gate above it cannot happen silently; this makes the
+          # artifact step say so out loud if it ever does.
+          if-no-files-found: error
           retention-days: 30
 
       - name: Comment the report on the pull request
@@ -205,5 +218,5 @@ jobs:
               : 'UI test run produced no report - see the job log.';
             await github.rest.issues.createComment({
               ...context.repo, issue_number: context.issue.number,
-              body: '<!-- android-ui-tests -->\n' + body,
+              body: '<details><summary>UI tests</summary>\n\n' + body + '\n\n</details>',
             });
