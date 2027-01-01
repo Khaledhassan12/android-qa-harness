@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  # The quality workflow it calls asks for this to comment its report.
+  pull-requests: write
 
 concurrency:
   group: ui-tests-${{ github.ref }}
@@ -40,7 +42,7 @@ jobs:
     uses: Khaledhassan12/android-qa-harness/.github/workflows/android-ui-tests.yml@main
     with:
       app: cairo
-      apk-artifact: cairo-debug
+      apk-artifact: app-debug     # must match the name build-debug uploads above
       api-level: 34
       report-only: true              # flip to false once it has been green for a week
 
@@ -52,5 +54,5 @@ jobs:
       report-only: true
       # first run records the golden and uploads it; commit that PNG, then switch
       # this to :phone:verifyRoborazziDebug
-      screenshot-task: :phone:recordRoborazziDebug
+      screenshot-task: :phone:recordRoborazziDebug --rerun-tasks
       lint-task: :phone:lintDebug
