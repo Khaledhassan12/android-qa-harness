@@ -334,12 +334,78 @@ class MaestroDriver:
             for case in ET.parse(junit).getroot().iter("testcase"):
                 flow = (case.get("classname") or case.get("name") or "").split(".")[-1]
                 failed = any(child.tag in ("failure", "error") for child in case)
+                status = "failed" if failed else "passed"
+                detail = (case.findtext("failure") or "")[:500] if failed else ""
                 results[flow] = {
-                    "flow": flow, "status": "failed" if failed else "passed",
-                    "steps": [], "screenshots": [],
-                    "detail": (case.findtext("failure") or "")[:500] if failed else "",
+                    "flow": flow, "status": status,
+                    "steps": self._steps_of(flow, status, detail),
+                    "screenshots": [],
+                    "detail": detail,
                 }
+        self._keep_screenshots(results, debug)
         return results
+
+    def _steps_of(self, flow, status, detail):
+        """The commands a flow ran, with Maestro's own verdict as their status.
+
+        Maestro reports one result per flow, not per command, and it stops a flow
+        at its first failure - so a flow it calls passed ran every command in its
+        file and passed them. The command list therefore comes from the flow file
+        and the verdict from Maestro's junit; this driver never invents a status.
+        An empty list stays empty, and verify_run.py treats a passed flow with no
+        steps as a failure rather than as a pass.
+        """
+        path = os.path.normpath(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", self.config["flows"], flow + ".yaml"))
+        cmds = []
+        try:
+            with open(path) as f:
+                docs = list(yaml.safe_load_all(f))
+            if len(docs) > 1 and isinstance(docs[1], list):
+                cmds = docs[1]
+        except Exception as e:
+            self.log("  (no step list for %s: %r)" % (flow, e))
+        steps = []
+        for i, item in enumerate(cmds):
+            if isinstance(item, dict):
+                cmd, arg = next(iter(item.items()))
+            else:
+                cmd, arg = str(item), None
+            steps.append({"step": i + 1, "cmd": cmd,
+                          "arg": json.dumps(arg)[:200] if arg is not None else None,
+                          "status": status,
+                          "detail": detail or ("maestro reported the flow %s" % status),
+                          "source": "maestro-flow"})
+        return steps
+
+    def _keep_screenshots(self, results, debug):
+        """Keep the pictures Maestro took next to the record.
+
+        A file is attached to a flow only when its own path names that flow, so
+        the record never claims a picture belongs to a flow it did not come from.
+        Anything else still travels in the artifact, unattached.
+        """
+        if not os.path.isdir(debug):
+            return
+        dest = os.path.join(self.outdir, "screenshots")
+        os.makedirs(dest, exist_ok=True)
+        for root, _dirs, files in os.walk(debug):
+            for name in sorted(files):
+                if not name.lower().endswith(".png"):
+                    continue
+                src = os.path.join(root, name)
+                try:
+                    if os.path.getsize(src) < 1024:
+                        continue
+                    keep = os.path.join(dest, (os.path.basename(root) or "maestro") + "-" + name)
+                    shutil.copyfile(src, keep)
+                except OSError as e:
+                    self.log("  (screenshot not kept: %r)" % e)
+                    continue
+                for flow, rec in results.items():
+                    if flow and flow in src:
+                        rec["screenshots"].append(keep)
+                        break
 
 
 # ---------------------------------------------------------------- run
