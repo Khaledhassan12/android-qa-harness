@@ -331,8 +331,13 @@ class MaestroDriver:
             f.write(p.stdout + "\n--- stderr ---\n" + p.stderr)
         results = {}
         if os.path.exists(junit):
+            names = self._flow_names(flow_dir)
             for case in ET.parse(junit).getroot().iter("testcase"):
-                flow = (case.get("classname") or case.get("name") or "").split(".")[-1]
+                raw = (case.get("classname") or case.get("name") or "").split(".")[-1]
+                # Maestro names a testcase after the flow's `name:` header, which
+                # need not be the file name; a result filed under the header alone
+                # was being dropped as did_not_run on Cairo run 53127913019.
+                flow = names.get(raw, raw)
                 failed = any(child.tag in ("failure", "error") for child in case)
                 status = "failed" if failed else "passed"
                 detail = (case.findtext("failure") or "")[:500] if failed else ""
@@ -344,6 +349,32 @@ class MaestroDriver:
                 }
         self._keep_screenshots(results, debug)
         return results
+
+    def _flow_names(self, flow_dir):
+        """Every name a flow file can be reported under, mapped to its file stem.
+
+        The stem is what the rest of the harness keys on, and the `name:` header is
+        what Maestro's junit reports, so both map to the stem.
+        """
+        m = {}
+        try:
+            entries = sorted(os.listdir(flow_dir))
+        except OSError as e:
+            self.log("  (cannot list flows in %s: %r)" % (flow_dir, e))
+            return m
+        for f in entries:
+            if not f.endswith(".yaml"):
+                continue
+            stem = os.path.splitext(f)[0]
+            m[stem] = stem
+            try:
+                with open(os.path.join(flow_dir, f)) as fh:
+                    docs = list(yaml.safe_load_all(fh))
+                if docs and isinstance(docs[0], dict) and docs[0].get("name"):
+                    m[str(docs[0]["name"])] = stem
+            except Exception as e:
+                self.log("  (cannot read the name of %s: %r)" % (f, e))
+        return m
 
     def _steps_of(self, flow, status, detail):
         """The commands a flow ran, with Maestro's own verdict as their status.
