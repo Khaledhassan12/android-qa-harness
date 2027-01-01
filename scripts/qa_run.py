@@ -580,6 +580,13 @@ def main():
         json.dump(run, f, indent=2)
 
     write_report(run, outdir)
+    # The job log is the first place anyone looks, and the artifact needs a
+    # session to open; so the reason a flow failed is printed here too.
+    for f in run["flows"]:
+        detail = (f.get("detail") or "").strip().replace("\n", " ")[:400]
+        log("flow %s: %s%s" % (f["flow"], f["status"], (" - " + detail) if detail else ""))
+    if run["crash"]["found"]:
+        log("crash in logcat: %s" % run["crash"]["excerpt"][0].replace("\n", " ")[:400])
     log("\nverdict: %s  (%d/%d flows passed)" % (
         verdict, sum(1 for s in statuses if s == "passed"), len(run["planned_flows"])))
     return 0 if verdict == "passed" else (2 if verdict == "infrastructure_error" else 1)
