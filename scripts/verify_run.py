@@ -7,8 +7,15 @@ Fails when:
   * a flow is marked passed but its step list is empty (nothing actually ran);
   * a screenshot the record points at is missing, truncated or not a PNG;
   * logcat.txt is missing/empty, or holds a crash the run did not report;
+  * the record carries an infrastructure error, or says infrastructure_error:
+    a run that could not test has nothing that may count as passed;
   * verdict says passed while any of the above is true.
 Exit 0 only if the run is internally consistent and clean.
+
+This is the judge the UI-test job's gate step calls, so the two rules the
+harness is built on are enforced here and nowhere else: a step that did not run
+is never a pass, and a run that did not happen is never a green job - whatever
+report-only says about failing flows.
 """
 import json, os, sys
 
@@ -22,6 +29,15 @@ def main(run_dir):
         print("FAIL: no run.json in %s" % run_dir)
         return 1
     run = json.load(open(rp))
+
+    # A run that could not test is not a run that passed. Both shapes matter:
+    # the record says infrastructure_error, or it carries an infra_error with
+    # some other verdict bolted on - neither may leave this check green.
+    if run.get("infra_error"):
+        problems.append("the run could not test: %s" % str(run["infra_error"])[:300])
+    if run.get("verdict") == "infrastructure_error":
+        problems.append("verdict is 'infrastructure_error': nothing was tested, "
+                        "so nothing here can count as passed")
 
     planned = run.get("planned_flows", [])
     got = [f["flow"] for f in run.get("flows", [])]
