@@ -10,7 +10,7 @@
   "ci": {
     "gradle_task": ":app:assembleDevDebug",
     "apk_glob": "app/build/outputs/apk/dev/debug/*.apk",
-    "artifact": "tune13-dev-debug",
+    "artifact": "TUNE-13-dev-debug",
     "api_level": 30,
     "notes": "devDebug is the debuggable variant; the release build is signed prod and refuses adb-driven input on some devices.",
     "api_levels": [
