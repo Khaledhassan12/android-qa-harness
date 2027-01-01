@@ -1,16 +1,20 @@
-# Drop this in as .github/workflows/ui-tests.yml in any Android repo.
-# Two things to change: the artifact name your build job uploads, and the app key.
-# No app code is touched; nothing is added to the Gradle build.
+# TUNE-13's caller. Drop in as .github/workflows/ui-tests.yml.
+#
+# It builds the debuggable devDebug APK the same way debug-apk.yml does, so it
+# needs nothing from that workflow and changes nothing in it. Push to main and a
+# hand run only: TUNE-13's pull-request pipeline is already heavy, and a debug
+# build per PR would double it for a report nobody has learned to read yet.
 name: ui-tests
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+  # The quality workflow it calls asks for this to comment its report.
+  pull-requests: write
 
 concurrency:
   group: ui-tests-${{ github.ref }}
@@ -26,13 +30,24 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      # Same three keys debug-apk.yml writes; the app reads them at build time.
+      - name: Write local.properties
+        run: |
+          echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
+          echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
+          echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
       - run: chmod +x gradlew
-      # Replace with the variant this app actually ships from a debug build.
-      - run: ./gradlew --no-daemon :app:assembleDevDebug
+      - name: Build the single phone Debug APK
+        run: >-
+          ./gradlew --no-daemon --stacktrace
+          -Ptune13.bundleWear=false
+          -Ptune13.universalDebugOnly=true
+          :app:assembleDevDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug            # <- keep this name and pass it below
+          name: TUNE-13-dev-debug
           path: app/build/outputs/apk/dev/debug/*.apk
+          if-no-files-found: error
           retention-days: 7
 
   ui-tests:
@@ -40,6 +55,13 @@ jobs:
     uses: Khaledhassan12/android-qa-harness/.github/workflows/android-ui-tests.yml@main
     with:
       app: tune13
-      apk-artifact: tune13-dev-debug
+      apk-artifact: TUNE-13-dev-debug
       api-level: 30
       report-only: true              # flip to false once it has been green for a week
+
+  quality:
+    needs: build-debug
+    uses: Khaledhassan12/android-qa-harness/.github/workflows/android-quality.yml@main
+    with:
+      app: tune13
+      report-only: true
